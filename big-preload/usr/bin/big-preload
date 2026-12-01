@@ -94,7 +94,12 @@ defragment() {
         compress=("-c${BASH_REMATCH[2]}")
         [[ -n ${BASH_REMATCH[4]} ]] && compress+=(-L "${BASH_REMATCH[4]}")
     fi
-    nice -n 19 ionice -c 3 btrfs filesystem defragment "${compress[@]}" -- "$@" >/dev/null 2>&1
+    if ! nice -n 19 ionice -c 3 btrfs filesystem defragment "${compress[@]}" -- "$@" >/dev/null 2>&1 &&
+        (( ${#compress[@]} > 1 )); then
+        # Kernels before 6.15 refuse a compression level: rewrite at the
+        # mount's own instead.
+        nice -n 19 ionice -c 3 btrfs filesystem defragment "${compress[0]}" -- "$@" >/dev/null 2>&1
+    fi
 }
 
 preload_browser() {
