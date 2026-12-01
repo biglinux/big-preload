@@ -232,15 +232,30 @@ fi
 # Desktop environment preloading (requires >= 1.5 GB RAM)
 if (( mem_kb > 1500000 )) && [[ $mode == boot ]]; then
 
-    # KDE Plasma / SDDM
-    if [[ $dm_link == */sddm.service ]]; then
-        preload /usr/bin/sddm /usr/bin/sddm-greeter /usr/bin/sddm-greeter-qt6 \
-                /usr/lib/sddm/sddm-helper /usr/bin/kwin_wayland
-
+    # KDE Plasma / SDDM or Plasma Login
+    if [[ $dm_link == */sddm.service || $dm_link == */plasmalogin.service ]]; then
         # The session the login screen offers: Plasma, or the BigLinux desktop
         # on its own compositor (biglinux.desktop), which maps none of Plasma's
         # files. biglinux-kwin runs KWin and takes Plasma's list.
-        session=${ awk -F= '/^Session=/ {print $2}' /var/lib/sddm/state.conf 2>/dev/null; }
+        if [[ $dm_link == */sddm.service ]]; then
+            preload /usr/bin/sddm /usr/bin/sddm-greeter /usr/bin/sddm-greeter-qt6 \
+                    /usr/lib/sddm/sddm-helper /usr/bin/kwin_wayland
+            session=${ awk -F= '/^Session=/ {print $2}' /var/lib/sddm/state.conf 2>/dev/null; }
+        else
+            # Plasma Login keeps each account's last session as JSON:
+            # LastLoggedInSession={"ana":"plasma.desktop"}.
+            session=${ awk '
+                /^LastLoggedInUser=/ {user = substr($0, 18)}
+                /^LastLoggedInSession=/ {sessions = substr($0, 21)}
+                END {
+                    key = "\"" user "\""
+                    start = index(sessions, key)
+                    if (user == "" || !start) exit
+                    rest = substr(sessions, start + length(key))
+                    sub(/^[[:space:]]*:[[:space:]]*"/, "", rest)
+                    print "/" substr(rest, 1, index(rest, "\"") - 1)
+                }' /var/lib/plasmalogin/.local/state/plasma-login-greeterstaterc 2>/dev/null; }
+        fi
         if [[ $session == */biglinux*.desktop* && $session != *biglinux-kwin* ]]; then
             preload_big_desktop
         else
